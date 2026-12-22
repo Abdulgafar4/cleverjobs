@@ -1,4 +1,4 @@
-project_id = "mvqgdppbfikhcbwgkskx"
+project_id = "cjfvnzkfywoymrzlmeel"
 [functions.fetch-external-jobs]
 enabled = true
 verify_jwt = true

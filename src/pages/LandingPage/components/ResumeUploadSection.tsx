@@ -7,6 +7,8 @@ import { motion } from 'framer-motion';
 import { parseResume, type ParsedResumeData } from '@/lib/resume';
 import { jobService, type Job } from '@/services/jobService';
 import { rankJobsForUser } from '@/lib/jobRanking';
+import { savePendingResume } from '@/lib/resume/pendingResume';
+import { supabase } from '@/integrations/supabase/client';
 import type { Job as RankableJob } from '@/lib/data';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -49,6 +51,7 @@ const ResumeUploadSection = () => {
     const [isUploading, setIsUploading] = useState(false);
     const [isAnalyzed, setIsAnalyzed] = useState(false);
     const [result, setResult] = useState<MatchResult | null>(null);
+    const [savedForSignup, setSavedForSignup] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const navigate = useNavigate();
 
@@ -86,8 +89,17 @@ const ResumeUploadSection = () => {
 
         setIsUploading(true);
         try {
-            const parsed = await parseResume(withMimeType(file));
+            const typedFile = withMimeType(file);
+            const parsed = await parseResume(typedFile);
             const jobs = await jobService.getJobs();
+
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) {
+                await savePendingResume(typedFile, parsed);
+                setSavedForSignup(true);
+            } else {
+                setSavedForSignup(false);
+            }
             setResult(matchJobs(parsed, jobs));
             setIsAnalyzed(true);
         } catch (err: unknown) {
@@ -303,6 +315,11 @@ const ResumeUploadSection = () => {
                                                         </li>
                                                     ))}
                                                 </ul>
+                                            )}
+                                            {savedForSignup && (
+                                                <p className="mb-6 rounded-xl bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
+                                                    Your resume is saved on this device. <Link to="/auth" className="font-semibold text-primary underline">Create a free account</Link> and we'll fill in your profile for you, no second upload needed.
+                                                </p>
                                             )}
                                             <div className="space-y-4">
                                                 <Button

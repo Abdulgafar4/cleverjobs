@@ -10,7 +10,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { updateJobSeekerProfile, updateEmployerProfile } from '@/lib/utils';
-import { Briefcase, User, Building, ArrowRight } from 'lucide-react';
+import { Briefcase, User, Building, ArrowRight, FileText } from 'lucide-react';
+import { loadPendingResume, clearPendingResume, type PendingResume } from '@/lib/resume/pendingResume';
+import { uploadResumeToProfile } from '@/lib/resume/uploadResume';
 
 const Onboarding = () => {
   const [loading, setLoading] = useState(false);
@@ -26,6 +28,7 @@ const Onboarding = () => {
   const [title, setTitle] = useState('');
   const [bio, setBio] = useState('');
   const [skills, setSkills] = useState('');
+  const [pendingResume, setPendingResume] = useState<PendingResume | null>(null);
 
   // Employer form fields
   const [companyName, setCompanyName] = useState('');
@@ -77,6 +80,22 @@ const Onboarding = () => {
     });
   }, [navigate, toast]);
 
+  useEffect(() => {
+    if (userType !== 'jobseeker') return;
+    let cancelled = false;
+    loadPendingResume().then(pending => {
+      if (cancelled || !pending) return;
+      const { parsed } = pending;
+      setPendingResume(pending);
+      setFirstName(prev => prev || parsed.firstName || '');
+      setLastName(prev => prev || parsed.lastName || '');
+      setTitle(prev => prev || parsed.title || '');
+      setBio(prev => prev || parsed.bio || '');
+      setSkills(prev => prev || (parsed.skills ?? []).join(', '));
+    });
+    return () => { cancelled = true; };
+  }, [userType]);
+
   const handleJobSeekerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -99,8 +118,30 @@ const Onboarding = () => {
         title,
         bio,
         skills: skills.split(',').map(skill => skill.trim()).filter(Boolean),
+        ...(pendingResume?.parsed.location ? { location: pendingResume.parsed.location } : {}),
+        ...(pendingResume?.parsed.phone ? { phone: pendingResume.parsed.phone } : {}),
+        ...(pendingResume?.parsed.linkedin_url ? { linkedin_url: pendingResume.parsed.linkedin_url } : {}),
+        ...(pendingResume?.parsed.portfolio_url ? { portfolio_url: pendingResume.parsed.portfolio_url } : {}),
+        ...(pendingResume?.parsed.experience?.length ? { experience: pendingResume.parsed.experience } : {}),
+        ...(pendingResume?.parsed.education?.length ? { education: pendingResume.parsed.education } : {}),
         onboarding_completed: true
       });
+
+      if (pendingResume) {
+        try {
+          if (pendingResume.file && session?.user?.id) {
+            await uploadResumeToProfile(session.user.id, pendingResume.file);
+          }
+          await clearPendingResume();
+        } catch (uploadError) {
+          console.error('Resume file upload failed:', uploadError);
+          toast({
+            title: "Resume file not saved",
+            description: "Your profile was saved, but we couldn't store the resume file. You can upload it again from your profile.",
+            variant: "destructive"
+          });
+        }
+      }
       
       // Refresh the session to get updated metadata
       await supabase.auth.refreshSession();
@@ -214,6 +255,12 @@ const Onboarding = () => {
             {userType === 'jobseeker' ? (
               <form onSubmit={handleJobSeekerSubmit}>
                 <CardContent className="space-y-4">
+                  {pendingResume && (
+                    <div className="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+                      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                      <p>We filled this in from the resume you dropped earlier. Check it over and edit anything that looks off.</p>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="firstName">First Name*</Label>

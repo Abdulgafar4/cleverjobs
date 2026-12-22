@@ -3,7 +3,6 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { supabase } from '@/integrations/supabase/client';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -35,106 +34,54 @@ const EditJob = () => {
   const { id } = useParams<{ id: string }>();
   const [loading, setLoading] = useState(true);
   const [submitLoading, setSubmitLoading] = useState(false);
-  const [user, setUser] = useState<any>(null);
-  const [userType, setUserType] = useState<'jobseeker' | 'employer' | null>(null);
   const navigate = useNavigate();
   const { toast } = useToast();
 
   const form = useForm<JobFormValues>({
     resolver: zodResolver(jobFormSchema),
     defaultValues: {
-      title: "",
-      company: "",
-      location: "",
-      type: "",
-      status: "",
-      salary: "",
-      description: "",
-      requirements: "",
-      applicationUrl: ""
+      title: "", company: "", location: "", type: "", status: "",
+      salary: "", description: "", requirements: "", applicationUrl: ""
     }
   });
 
   useEffect(() => {
-    async function getUser() {
-      const { data: { session } } = await supabase.auth.getSession();
-
-      if (!session) {
-        navigate('/auth');
-        return;
-      }
-
-      setUser(session.user);
-
-      // Get user type from metadata
-      const userMetadata = session.user.user_metadata;
-      if (userMetadata && userMetadata.user_type) {
-        setUserType(userMetadata.user_type);
-
-        // If user is not an employer, redirect to dashboard
-        if (userMetadata.user_type !== 'employer') {
-          navigate('/dashboard');
-          return;
-        }
-      } else {
-        navigate('/auth');
-        return;
-      }
-
-      // Fetch job data from service
-      const jobListing = await jobService.getEmployerJobById(id || '');
-
-      if (!jobListing) {
-        toast({
-          title: "Job not found",
-          description: "The job listing you're trying to edit doesn't exist.",
-          variant: "destructive"
-        });
+    if (!id) return;
+    jobService.getEmployerJobById(id).then(job => {
+      if (!job) {
+        toast({ title: "Job not found", description: "The listing you're trying to edit doesn't exist.", variant: "destructive" });
         navigate('/jobs/manage');
         return;
       }
-
-      // Set form values from job listing
       form.reset({
-        title: jobListing.title,
-        company: jobListing.company,
-        location: jobListing.location,
-        type: jobListing.type,
-        status: jobListing.status,
-        salary: "$80,000 - $120,000", // Example data
-        description: "This is an example job description for the " + jobListing.title + " position. In a real app, this would come from your database.",
-        requirements: "- 3+ years of experience\n- Bachelor's degree\n- Strong communication skills",
-        applicationUrl: "https://example.com/apply"
+        title: job.title,
+        company: job.company,
+        location: job.location,
+        type: job.type,
+        status: job.status,
+        salary: job.salary ?? '',
+        description: job.description,
+        requirements: (job.requirements ?? []).join('\n'),
+        applicationUrl: job.applicationUrl ?? '',
       });
-
-      setLoading(false);
-    }
-
-    getUser();
-  }, [navigate, id, form, toast]);
+    }).finally(() => setLoading(false));
+  }, [id, navigate, form, toast]);
 
   async function onSubmit(data: JobFormValues) {
+    if (!id) return;
     setSubmitLoading(true);
-
     try {
-      // Update the job via service
-      if (id) {
-        await jobService.updateJob(id, data);
-      }
-
-      toast({
-        title: "Job updated successfully!",
-        description: "Your job listing has been updated",
+      await jobService.updateJob(id, {
+        ...data,
+        status: data.status as 'active' | 'paused' | 'closed',
       });
-
-      // Navigate back to manage jobs
+      toast({ title: "Job updated successfully!", description: "Your job listing has been updated." });
       navigate('/jobs/manage');
-    } catch (error) {
-      console.error("Error updating job:", error);
+    } catch (err) {
       toast({
         title: "Error updating job",
-        description: "Something went wrong. Please try again.",
-        variant: "destructive"
+        description: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+        variant: "destructive",
       });
     } finally {
       setSubmitLoading(false);

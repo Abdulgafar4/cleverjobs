@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useUser } from '@/hooks/use-user';
-import { jobs, employerJobListings } from '@/lib/data';
+import { jobService } from '@/services/jobService';
 import { 
   Briefcase, 
   ChevronRight, 
@@ -58,81 +58,78 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  // Auth guard + load dashboard stats from Supabase
   useEffect(() => {
     if (userLoading) return;
+    if (!user) { navigate('/auth'); return; }
+    if (!userMetadata?.onboarding_completed) { navigate('/onboarding'); return; }
 
-    if (!user) {
-      navigate('/auth');
-      return;
-    }
-
-    // Check if onboarding is completed
-    if (!userMetadata?.onboarding_completed) {
-      navigate('/onboarding');
-      return;
-    }
-
-    // Calculate actual profile completion
     const profileCompletion = calculateProfileCompletion(userType, userMetadata);
 
-    // Load dashboard data based on user type
     if (userType === 'jobseeker') {
-      // Set default personalization based on profile completeness
       const hasProfileData = !!(userMetadata?.skills?.length || userMetadata?.title);
       setPersonalized(hasProfileData);
-      
-      setDashboardData({
-        totalApplications: 12,
-        savedJobs: 8,
-        profileCompletion,
-        responseRate: 42,
-        interviews: 3,
-        recentApplications: [
-          { id: '1', title: 'Senior Frontend Developer', company: 'TechCorp', status: 'under-review', date: '2 days ago', time: '2 days ago' },
-          { id: '2', title: 'UI/UX Designer', company: 'DesignHub', status: 'interview', date: '5 days ago', time: '5 days ago' },
-          { id: '3', title: 'Product Manager', company: 'GrowthCo', status: 'applied', date: '1 week ago', time: '1 week ago' },
-        ],
-        activity: [
-          { type: 'application', message: 'Applied to Senior Frontend Developer at TechCorp', time: '2 days ago' },
-          { type: 'saved', message: 'Saved UI/UX Designer at DesignHub', time: '3 days ago' },
-          { type: 'interview', message: 'Interview scheduled with GrowthCo', time: '5 days ago' },
-        ],
-        stats: {
-          applicationsThisWeek: 5,
-          applicationsLastWeek: 7,
-          responseRate: 42,
-          avgResponseTime: '3 days',
-        }
+
+      jobService.getMyApplications().then(apps => {
+        const interviews = apps.filter(a => a.status === 'interview').length;
+        const responded = apps.filter(a => a.status !== 'applied').length;
+        const responseRate = apps.length > 0 ? Math.round((responded / apps.length) * 100) : 0;
+
+        const recentApplications = apps.slice(0, 5).map(a => ({
+          id: a.id,
+          title: (a.job as any)?.title ?? 'Unknown',
+          company: (a.job as any)?.company ?? '',
+          status: a.status,
+          time: new Date(a.created_at).toLocaleDateString(),
+          date: new Date(a.created_at).toLocaleDateString(),
+        }));
+
+        const activity = apps.slice(0, 5).map(a => ({
+          type: a.status === 'interview' ? 'interview' : 'application',
+          message: `Applied to ${(a.job as any)?.title ?? 'a job'} at ${(a.job as any)?.company ?? ''}`,
+          time: new Date(a.created_at).toLocaleDateString(),
+        }));
+
+        setDashboardData({
+          totalApplications: apps.length,
+          savedJobs: 0,
+          profileCompletion,
+          responseRate,
+          interviews,
+          recentApplications,
+          activity,
+          stats: {
+            applicationsThisWeek: apps.filter(a => {
+              const d = new Date(a.created_at);
+              const now = new Date();
+              return (now.getTime() - d.getTime()) < 7 * 24 * 60 * 60 * 1000;
+            }).length,
+            applicationsLastWeek: 0,
+            responseRate,
+            avgResponseTime: '—',
+          },
+        });
+      }).catch(() => {
+        setDashboardData({ totalApplications: 0, savedJobs: 0, profileCompletion, responseRate: 0, interviews: 0, recentApplications: [], activity: [], stats: { applicationsThisWeek: 0, applicationsLastWeek: 0, responseRate: 0, avgResponseTime: '—' } });
       });
+
+      // Load saved jobs count separately
+      jobService.getSavedJobs().then(saved => {
+        setDashboardData((prev: any) => prev ? { ...prev, savedJobs: saved.length } : prev);
+      }).catch(() => {});
+
     } else if (userType === 'employer') {
-      const activeJobs = employerJobListings.filter(job => job.status === 'active');
-      const totalApplicants = employerJobListings.reduce((sum, job) => sum + job.applicants, 0);
-      const avgApplicantsPerJob = activeJobs.length > 0 ? Math.round(totalApplicants / activeJobs.length) : 0;
-      
-      setDashboardData({
-        activeJobs: activeJobs.length,
-        totalApplicants: totalApplicants,
-        profileCompletion,
-        avgApplicantsPerJob: avgApplicantsPerJob,
-        views: 1240,
-        recentApplicants: [
-          { id: '1', name: 'John Doe', job: 'Senior Frontend Developer', status: 'new', date: '1 hour ago' },
-          { id: '2', name: 'Jane Smith', job: 'UI/UX Designer', status: 'reviewed', date: '3 hours ago' },
-          { id: '3', name: 'Mike Johnson', job: 'Backend Engineer', status: 'interview', date: '1 day ago' },
-        ],
-        recentJobs: employerJobListings.slice(0, 3),
-        activity: [
-          { type: 'applicant', message: 'New applicant for Senior Frontend Developer', time: '1 hour ago' },
-          { type: 'job', message: 'New job posted: DevOps Engineer', time: '2 days ago' },
-          { type: 'view', message: 'Job views increased by 15%', time: '3 days ago' },
-        ],
-        stats: {
-          applicantsThisWeek: 24,
-          applicantsLastWeek: 18,
-          viewsThisWeek: 340,
-          viewsLastWeek: 285,
-        }
+      jobService.getEmployerStats().then(({ activeJobs, totalApplicants }) => {
+        const avgApplicantsPerJob = activeJobs > 0 ? Math.round(totalApplicants / activeJobs) : 0;
+        setDashboardData({ activeJobs, totalApplicants, profileCompletion, avgApplicantsPerJob, views: 0, recentApplicants: [], recentJobs: [], activity: [], stats: { applicantsThisWeek: 0, applicantsLastWeek: 0, viewsThisWeek: 0, viewsLastWeek: 0 } });
+      }).catch(() => {
+        setDashboardData({ activeJobs: 0, totalApplicants: 0, profileCompletion, avgApplicantsPerJob: 0, views: 0, recentApplicants: [], recentJobs: [], activity: [], stats: { applicantsThisWeek: 0, applicantsLastWeek: 0, viewsThisWeek: 0, viewsLastWeek: 0 } });
       });
+
+      // Load recent jobs for employer sidebar
+      jobService.getEmployerJobs().then(listings => {
+        setDashboardData((prev: any) => prev ? { ...prev, recentJobs: listings.slice(0, 3) } : prev);
+      }).catch(() => {});
     }
   }, [user, userType, userMetadata, userLoading, navigate]);
 
@@ -141,45 +138,19 @@ const Dashboard = () => {
     if (userType !== 'jobseeker' || !dashboardData) return;
 
     setIsLoadingJobs(true);
-    
-    // Simulate async operation
-    setTimeout(() => {
-      let filteredJobs = [...jobs];
-      
-      // Apply search filters
-      if (searchQuery) {
-        const queryLower = searchQuery.toLowerCase();
-        filteredJobs = filteredJobs.filter(job =>
-          job.title.toLowerCase().includes(queryLower) ||
-          job.company.toLowerCase().includes(queryLower) ||
-          job.description.toLowerCase().includes(queryLower)
-        );
-      }
-      
-      if (searchLocation && searchLocation !== 'any') {
-        filteredJobs = filteredJobs.filter(job =>
-          job.location.toLowerCase().includes(searchLocation.toLowerCase())
-        );
-      }
-      
-      if (searchType && searchType !== 'any') {
-        filteredJobs = filteredJobs.filter(job => job.type === searchType);
-      }
-      
-      // Apply personalization if enabled and user has profile data
+    jobService.getJobs({
+      query: searchQuery || undefined,
+      location: (searchLocation && searchLocation !== 'any') ? searchLocation : undefined,
+      type: (searchType && searchType !== 'any') ? [searchType] : undefined,
+    }).then(fetched => {
       if (personalized && (userMetadata?.skills?.length || userMetadata?.title)) {
-        const ranked = rankJobsForUser(filteredJobs, userMetadata || {}, {
-          minScore: 20,
-          limit: 15
-        });
-        setDisplayedJobs(ranked.length > 0 ? ranked : filteredJobs.slice(0, 15));
+        const ranked = rankJobsForUser(fetched, userMetadata || {}, { minScore: 20, limit: 15 });
+        setDisplayedJobs(ranked.length > 0 ? ranked : fetched.slice(0, 15));
       } else {
-        // Show recent jobs if not personalized
-        setDisplayedJobs(filteredJobs.slice(0, 15));
+        setDisplayedJobs(fetched.slice(0, 15));
       }
-      
-      setIsLoadingJobs(false);
-    }, 300);
+    }).catch(() => setDisplayedJobs([]))
+      .finally(() => setIsLoadingJobs(false));
   }, [userType, dashboardData, personalized, userMetadata, searchQuery, searchLocation, searchType]);
 
   if (userLoading || !dashboardData) {

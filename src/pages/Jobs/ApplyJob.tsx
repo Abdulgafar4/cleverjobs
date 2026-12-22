@@ -11,8 +11,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
+import { jobService } from '@/services/jobService';
+import type { Job } from '@/services/jobService';
 import AnimatedTransition from '@/components/AnimatedTransition';
-import { Briefcase, Building, User, FileText, Phone, Mail } from 'lucide-react';
+import { Briefcase, User, FileText, Phone, Mail } from 'lucide-react';
 
 // Application form schema
 const applicationSchema = z.object({
@@ -27,7 +29,7 @@ type ApplicationValues = z.infer<typeof applicationSchema>;
 
 const ApplyJob = () => {
   const { id } = useParams<{ id: string }>();
-  const [job, setJob] = useState<any>(null);
+  const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
@@ -35,69 +37,56 @@ const ApplyJob = () => {
 
   const form = useForm<ApplicationValues>({
     resolver: zodResolver(applicationSchema),
-    defaultValues: {
-      fullName: '',
-      email: '',
-      phone: '',
-      coverLetter: '',
-      resume: ''
-    }
+    defaultValues: { fullName: '', email: '', phone: '', coverLetter: '', resume: '' }
   });
 
   useEffect(() => {
-    // In a real app, fetch job details from Supabase
-    setJob({
-      id,
-      title: 'Senior Frontend Developer',
-      company: 'Example Corp',
-      location: 'Remote',
+    if (!id) return;
+    jobService.getJobById(id).then(j => {
+      if (!j) navigate('/jobs');
+      else setJob(j);
+    }).finally(() => setLoading(false));
+  }, [id, navigate]);
+
+  // Pre-fill email if user is logged in
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user.email) {
+        form.setValue('email', data.session.user.email);
+      }
     });
-    setLoading(false);
-  }, [id]);
+  }, [form]);
 
   const onSubmit = async (data: ApplicationValues) => {
+    if (!id) return;
     setSubmitting(true);
-    
     try {
-      // Check if user is authenticated
-      const { data: session } = await supabase.auth.getSession();
-      
-      if (!session?.session) {
-        // Save application data to local storage for after login
-        localStorage.setItem('pendingApplication', JSON.stringify({
-          jobId: id,
-          ...data
-        }));
-        
-        toast({
-          title: "Authentication required",
-          description: "Please sign in to complete your application",
-        });
-        
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session) {
+        localStorage.setItem('pendingApplication', JSON.stringify({ jobId: id, ...data }));
+        toast({ title: "Sign in required", description: "Please sign in to complete your application." });
         navigate('/auth', { state: { returnTo: `/apply/${id}` } });
         return;
       }
-      
-      // In a real app, save application to Supabase
-      console.log("Submitting application:", {
+
+      await jobService.submitApplication({
         jobId: id,
-        userId: session.session.user.id,
-        ...data
+        fullName: data.fullName,
+        email: data.email,
+        phone: data.phone,
+        coverLetter: data.coverLetter,
+        resumeUrl: data.resume || undefined,
       });
-      
-      toast({
-        title: "Application submitted!",
-        description: "Your application has been sent to the employer",
-      });
-      
-      // Navigate back to job listing
+
+      toast({ title: "Application submitted!", description: "Your application has been sent to the employer." });
       navigate(`/jobs/${id}`);
-    } catch (error) {
-      console.error("Error submitting application:", error);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Something went wrong. Please try again.";
+      const isAlreadyApplied = msg.includes('23505') || msg.toLowerCase().includes('duplicate');
       toast({
-        title: "Error submitting application",
-        description: "Something went wrong. Please try again.",
-        variant: "destructive"
+        title: isAlreadyApplied ? "Already applied" : "Error submitting application",
+        description: isAlreadyApplied ? "You have already applied to this job." : msg,
+        variant: "destructive",
       });
     } finally {
       setSubmitting(false);

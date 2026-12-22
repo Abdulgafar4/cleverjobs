@@ -42,6 +42,247 @@ export type Database = {
         }
         Relationships: []
       }
+      profiles: {
+        Row: {
+          id: string
+          user_type: 'jobseeker' | 'employer'
+          email: string | null
+          first_name: string | null
+          last_name: string | null
+          avatar_url: string | null
+          location: string | null
+          phone: string | null
+          onboarding_completed: boolean
+          title: string | null
+          bio: string | null
+          skills: string[] | null
+          linkedin_url: string | null
+          portfolio_url: string | null
+          resume_url: string | null
+          company_name: string | null
+          industry: string | null
+          company_size: string | null
+          company_website: string | null
+          company_description: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id: string
+          user_type: 'jobseeker' | 'employer'
+          email?: string | null
+          first_name?: string | null
+          last_name?: string | null
+          avatar_url?: string | null
+          location?: string | null
+          phone?: string | null
+          onboarding_completed?: boolean
+          title?: string | null
+          bio?: string | null
+          skills?: string[] | null
+          linkedin_url?: string | null
+          portfolio_url?: string | null
+          resume_url?: string | null
+          company_name?: string | null
+          industry?: string | null
+          company_size?: string | null
+          company_website?: string | null
+          company_description?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_type?: 'jobseeker' | 'employer'
+          email?: string | null
+          first_name?: string | null
+          last_name?: string | null
+          avatar_url?: string | null
+          location?: string | null
+          phone?: string | null
+          onboarding_completed?: boolean
+          title?: string | null
+          bio?: string | null
+          skills?: string[] | null
+          linkedin_url?: string | null
+          portfolio_url?: string | null
+          resume_url?: string | null
+          company_name?: string | null
+          industry?: string | null
+          company_size?: string | null
+          company_website?: string | null
+          company_description?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      companies: {
+        Row: {
+          id: string
+          owner_id: string | null
+          name: string
+          description: string | null
+          website: string | null
+          location: string | null
+          industry: string | null
+          founded: string | null
+          size: string | null
+          logo_url: string | null
+          cover_image_url: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          owner_id?: string | null
+          name: string
+          description?: string | null
+          website?: string | null
+          location?: string | null
+          industry?: string | null
+          founded?: string | null
+          size?: string | null
+          logo_url?: string | null
+          cover_image_url?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          owner_id?: string | null
+          name?: string
+          description?: string | null
+          website?: string | null
+          location?: string | null
+          industry?: string | null
+          founded?: string | null
+          size?: string | null
+          logo_url?: string | null
+          cover_image_url?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      jobs: {
+        Row: {
+          id: string
+          employer_id: string | null
+          company_id: string | null
+          title: string
+          company: string
+          location: string
+          type: string
+          salary: string | null
+          description: string | null
+          requirements: string[] | null
+          application_url: string | null
+          status: 'active' | 'paused' | 'closed'
+          featured: boolean
+          logo_url: string | null
+          applicants_count: number
+          external_id: string | null
+          source: string | null
+          posted_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          employer_id?: string | null
+          company_id?: string | null
+          title: string
+          company: string
+          location: string
+          type: string
+          salary?: string | null
+          description?: string | null
+          requirements?: string[] | null
+          application_url?: string | null
+          status?: 'active' | 'paused' | 'closed'
+          featured?: boolean
+          logo_url?: string | null
+          applicants_count?: number
+          external_id?: string | null
+          source?: string | null
+          posted_at?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          employer_id?: string | null
+          company_id?: string | null
+          title?: string
+          company?: string
+          location?: string
+          type?: string
+          salary?: string | null
+          description?: string | null
+          requirements?: string[] | null
+          application_url?: string | null
+          status?: 'active' | 'paused' | 'closed'
+          featured?: boolean
+          logo_url?: string | null
+          applicants_count?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      applications: {
+        Row: {
+          id: string
+          job_id: string
+          applicant_id: string
+          full_name: string
+          email: string
+          phone: string | null
+          cover_letter: string | null
+          resume_url: string | null
+          status: 'applied' | 'under-review' | 'interview' | 'offer' | 'rejected'
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          job_id: string
+          applicant_id: string
+          full_name: string
+          email: string
+          phone?: string | null
+          cover_letter?: string | null
+          resume_url?: string | null
+          status?: 'applied' | 'under-review' | 'interview' | 'offer' | 'rejected'
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          status?: 'applied' | 'under-review' | 'interview' | 'offer' | 'rejected'
+          updated_at?: string
+        }
+        Relationships: [
+          { foreignKeyName: "applications_job_id_fkey"; columns: ["job_id"]; referencedRelation: "jobs"; referencedColumns: ["id"] },
+          { foreignKeyName: "applications_applicant_id_fkey"; columns: ["applicant_id"]; referencedRelation: "users"; referencedColumns: ["id"] }
+        ]
+      }
+      saved_jobs: {
+        Row: {
+          id: string
+          user_id: string
+          job_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          job_id: string
+          created_at?: string
+        }
+        Update: {
+          user_id?: string
+          job_id?: string
+        }
+        Relationships: [
+          { foreignKeyName: "saved_jobs_job_id_fkey"; columns: ["job_id"]; referencedRelation: "jobs"; referencedColumns: ["id"] },
+          { foreignKeyName: "saved_jobs_user_id_fkey"; columns: ["user_id"]; referencedRelation: "users"; referencedColumns: ["id"] }
+        ]
+      }
     }
     Views: {
       [_ in never]: never

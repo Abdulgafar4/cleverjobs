@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { supabase } from '@/integrations/supabase/client';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,8 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Briefcase, Building, MapPin, DollarSign, Clock } from 'lucide-react';
+import { Briefcase, Building, MapPin, DollarSign } from 'lucide-react';
 import AnimatedTransition from '@/components/AnimatedTransition';
+import { jobService } from '@/services/jobService';
 // Form schema for job posting
 const jobFormSchema = z.object({
   title: z.string().min(5, "Job title must be at least 5 characters"),
@@ -31,40 +31,8 @@ type JobFormValues = z.infer<typeof jobFormSchema>;
 
 const PostJob = () => {
   const [loading, setLoading] = useState(false);
-  const [user, setUser] = useState<any>(null);
-  const [userType, setUserType] = useState<'jobseeker' | 'employer' | null>(null);
   const navigate = useNavigate();
   const { toast } = useToast();
-  
-  React.useEffect(() => {
-    async function getUser() {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session) {
-        navigate('/auth/employer');
-        return;
-      }
-      
-      setUser(session.user);
-      
-      // Get user type from metadata
-      const userMetadata = session.user.user_metadata;
-      if (userMetadata && userMetadata.user_type) {
-        setUserType(userMetadata.user_type);
-        
-        // If user is not an employer, redirect to dashboard
-        if (userMetadata.user_type !== 'employer') {
-          navigate('/dashboard');
-          return;
-        }
-      } else {
-        navigate('/auth');
-        return;
-      }
-    }
-    
-    getUser();
-  }, [navigate]);
   
   const form = useForm<JobFormValues>({
     resolver: zodResolver(jobFormSchema),
@@ -82,36 +50,24 @@ const PostJob = () => {
 
   async function onSubmit(data: JobFormValues) {
     setLoading(true);
-    
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      
-      if (!sessionData?.session) {
-        toast({
-          title: "Authentication required",
-          description: "Please sign in to post a job",
-          variant: "destructive"
-        });
-        navigate('/auth/employer');
-        return;
-      }
-      
-      // In a real app, you would save this to Supabase
-      console.log("Submitting job data:", data);
-      
-      toast({
-        title: "Job posted successfully!",
-        description: "Your job listing has been created",
+      await jobService.postJob({
+        title: data.title,
+        company: data.company,
+        location: data.location,
+        type: data.type,
+        salary: data.salary,
+        description: data.description,
+        requirements: data.requirements,
+        applicationUrl: data.applicationUrl,
       });
-      
-      // Navigate to dashboard
-      navigate('/dashboard');
-    } catch (error) {
-      console.error("Error posting job:", error);
+      toast({ title: "Job posted successfully!", description: "Your job listing is now live." });
+      navigate('/jobs/manage');
+    } catch (err) {
       toast({
         title: "Error posting job",
-        description: "Something went wrong. Please try again.",
-        variant: "destructive"
+        description: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+        variant: "destructive",
       });
     } finally {
       setLoading(false);

@@ -2,36 +2,8 @@ import { useState, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-// Temporarily disable resume parsing by removing dependency on resumeParser
-export interface ParsedResumeData {
-  firstName?: string;
-  lastName?: string;
-  fullName?: string;
-  email?: string;
-  phone?: string;
-  location?: string;
-  title?: string;
-  bio?: string;
-  skills?: string[];
-  experience?: Array<{
-    title?: string;
-    company?: string;
-    location?: string;
-    period?: string;
-    description?: string;
-    achievements?: string[];
-  }>;
-  education?: Array<{
-    degree?: string;
-    school?: string;
-    location?: string;
-    period?: string;
-    gpa?: string;
-    honors?: string;
-  }>;
-  linkedin_url?: string;
-  portfolio_url?: string;
-}
+import { parseResume, type ParsedResumeData } from '@/lib/resumeParser';
+export type { ParsedResumeData };
 import { updateJobSeekerProfile } from '@/lib/utils';
 import { Upload, FileText, Loader2, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -78,14 +50,22 @@ export default function ResumeUpload({ onResumeParsed, onUpdateComplete }: Resum
     setSuccess(false);
     setParsedData(null);
 
-    // Parsing disabled for now
-    setParsing(false);
-    setError('Resume parsing is temporarily disabled.');
-    toast({
-      title: "Resume parsing disabled",
-      description: "This feature is temporarily unavailable.",
-      variant: "destructive",
-    });
+    setParsing(true);
+    try {
+      const data = await parseResume(file);
+      setParsedData(data);
+      if (onResumeParsed) onResumeParsed(data);
+      toast({
+        title: 'Resume parsed',
+        description: 'Review the extracted data below and apply it to your profile.',
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to parse resume.';
+      setError(message);
+      toast({ title: 'Parsing failed', description: message, variant: 'destructive' });
+    } finally {
+      setParsing(false);
+    }
   };
 
   const handleApplyData = async () => {

@@ -1,14 +1,54 @@
 import React, { useState, useRef } from 'react';
-import { Upload, FileText, CheckCircle, ArrowRight, Loader2, Sparkles, Star } from 'lucide-react';
+import { Upload, FileText, CheckCircle, ArrowRight, Loader2, Sparkles, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { motion } from 'framer-motion';
+import { parseResume, type ParsedResumeData } from '@/lib/resume';
+import { jobService, type Job } from '@/services/jobService';
+import { rankJobsForUser } from '@/lib/jobRanking';
+import type { Job as RankableJob } from '@/lib/data';
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'doc'];
+const MIME_BY_EXTENSION: Record<string, string> = {
+    pdf: 'application/pdf',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    doc: 'application/msword',
+};
+
+function validateResumeFile(file: File): string | null {
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!ALLOWED_EXTENSIONS.includes(ext)) return 'Please upload a PDF, DOCX or DOC file.';
+    if (file.size > MAX_FILE_BYTES) return 'File is too large. Maximum size is 5 MB.';
+    return null;
+}
+
+// Some browsers report an empty MIME type for dropped files; the parser keys off it.
+function withMimeType(file: File): File {
+    if (file.type) return file;
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    return new File([file], file.name, { type: MIME_BY_EXTENSION[ext] ?? '' });
+}
+
+interface MatchResult {
+    total: number;
+    top: Job[];
+    searchTerm: string;
+}
+
+function matchJobs(parsed: ParsedResumeData, jobs: Job[]): MatchResult {
+    const profile = { title: parsed.title, skills: parsed.skills, location: parsed.location };
+    const ranked = rankJobsForUser(jobs as unknown as RankableJob[], profile) as unknown as Job[];
+    const searchTerm = parsed.title ?? parsed.skills?.[0] ?? '';
+    return { total: ranked.length, top: ranked.slice(0, 3), searchTerm };
+}
 
 const ResumeUploadSection = () => {
     const [isDragging, setIsDragging] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
     const [isAnalyzed, setIsAnalyzed] = useState(false);
+    const [result, setResult] = useState<MatchResult | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const navigate = useNavigate();
 
@@ -37,19 +77,35 @@ const ResumeUploadSection = () => {
         }
     };
 
-    const handleFileUpload = (file: File) => {
-        setIsUploading(true);
+    const handleFileUpload = async (file: File) => {
+        const validationError = validateResumeFile(file);
+        if (validationError) {
+            toast.error(validationError);
+            return;
+        }
 
-        // Mock delay for "analysis"
-        setTimeout(() => {
-            setIsUploading(false);
+        setIsUploading(true);
+        try {
+            const parsed = await parseResume(withMimeType(file));
+            const jobs = await jobService.getJobs();
+            setResult(matchJobs(parsed, jobs));
             setIsAnalyzed(true);
-            toast.success("Resume analyzed successfully!");
-        }, 2000);
+        } catch (err: unknown) {
+            toast.error(err instanceof Error ? err.message : 'We could not read that resume. Please try another file.');
+        } finally {
+            setIsUploading(false);
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        }
     };
 
     const handleViewMatches = () => {
-        navigate('/jobs');
+        const term = result?.searchTerm;
+        navigate(term ? `/jobs?q=${encodeURIComponent(term)}` : '/jobs');
+    };
+
+    const resetUpload = () => {
+        setIsAnalyzed(false);
+        setResult(null);
     };
 
     return (
@@ -220,22 +276,44 @@ const ResumeUploadSection = () => {
 
                                         <div>
                                             <h3 className="text-2xl font-bold mb-3">Analysis Complete!</h3>
-                                            <p className="text-muted-foreground mb-8">
-                                                We found <span className="font-bold text-primary">12 jobs</span> that match your profile perfectly.
-                                            </p>
+                                            {result && result.total > 0 ? (
+                                                <p className="text-muted-foreground mb-6">
+                                                    We found <span className="font-bold text-primary">{result.total} {result.total === 1 ? 'job' : 'jobs'}</span> that match your profile.
+                                                </p>
+                                            ) : (
+                                                <p className="text-muted-foreground mb-6">
+                                                    We couldn't find a close match yet. Browse all open roles or check back soon.
+                                                </p>
+                                            )}
+                                            {result && result.top.length > 0 && (
+                                                <ul className="mb-6 space-y-2 text-left">
+                                                    {result.top.map(job => (
+                                                        <li key={job.id}>
+                                                            <Link
+                                                                to={`/jobs/${job.id}`}
+                                                                className="block rounded-xl border bg-background/60 px-4 py-3 transition-colors hover:border-primary/40 hover:bg-primary/5"
+                                                            >
+                                                                <span className="block truncate font-semibold">{job.title}</span>
+                                                                <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                                                                    <span className="truncate">{job.company}</span>
+                                                                    <MapPin className="h-3 w-3 shrink-0" />
+                                                                    <span className="truncate">{job.location}</span>
+                                                                </span>
+                                                            </Link>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
                                             <div className="space-y-4">
                                                 <Button
                                                     onClick={handleViewMatches}
                                                     size="lg"
                                                     className="w-full rounded-full gap-2 bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/25"
                                                 >
-                                                    View Matched Jobs <ArrowRight className="w-4 h-4" />
+                                                    {result && result.total > 0 ? 'View Matched Jobs' : 'Browse All Jobs'} <ArrowRight className="w-4 h-4" />
                                                 </Button>
                                                 <button
-                                                    onClick={() => {
-                                                        setIsAnalyzed(false);
-                                                        setIsUploading(false);
-                                                    }}
+                                                    onClick={resetUpload}
                                                     className="text-sm text-muted-foreground hover:text-primary underline transition-colors"
                                                 >
                                                     Upload a different resume

@@ -124,7 +124,7 @@ const HowItWorksSection = () => {
         <footer className="text-center mt-5">
           <div className="inline-flex items-center gap-2 text-primary text-sm bg-white dark:bg-slate-900 px-6 py-3 rounded-full shadow-md">
             <Heart className="w-4 h-4 fill-current" />
-            <span className="font-medium">JobBoard = community</span>
+            <span className="font-medium">CleverJobs = community</span>
           </div>
         </footer>
       </div>

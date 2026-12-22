@@ -18,7 +18,7 @@ interface AnalyticsData {
 }
 
 class Analytics {
-  private storageKey = 'jobboard_analytics';
+  private storageKey = 'cleverjobs_analytics';
   private maxEvents = 100; // Keep last 100 events
 
   private getEvents(): AnalyticsData[] {

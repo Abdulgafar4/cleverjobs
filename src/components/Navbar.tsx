@@ -307,8 +307,8 @@ const Navbar = () => {
           to="/" 
           className="flex items-center space-x-2.5 bg-white/95 backdrop-blur-sm px-3 py-2 rounded-xl shadow-sm text-primary font-semibold text-xl transition-all hover:opacity-80 hover:shadow-md"
         >
-          <Briefcase className="w-6 h-6" />
-          <span>JobBoard</span>
+          <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-[0.8rem] font-extrabold tracking-tight text-primary-foreground">CJ</span>
+          <span>CleverJobs</span>
         </Link>
 
         {/* Desktop Navigation */}

@@ -32,8 +32,8 @@ export function ThemeProvider({
   children,
   defaultTheme = "system",
   defaultAccent = "default",
-  storageKey = "jobboard-ui-theme",
-  accentKey = "jobboard-ui-accent",
+  storageKey = "cleverjobs-ui-theme",
+  accentKey = "cleverjobs-ui-accent",
   ...props
 }: ThemeProviderProps) {
   const [theme, setTheme] = useState<Theme>(

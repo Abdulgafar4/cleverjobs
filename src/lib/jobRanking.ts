@@ -36,7 +36,7 @@ export function computeJobScore(user: UserMeta, job: Job): number {
 
   // 1) Skill overlap (max ~60 points)
   const userSkills = new Set((user.skills || []).map(normalize));
-  const jobText = `${job.title} ${job.description} ${job.requirements?.join(' ') || ''}`.toLowerCase();
+  const jobText = `${job.title} ${job.description.replace(/<[^>]+>/g, ' ')} ${job.requirements?.join(' ') || ''}`.toLowerCase();
   const jobTokens = new Set(tokenize(jobText));
   
   const skillOverlap = [...userSkills].filter(skill => {

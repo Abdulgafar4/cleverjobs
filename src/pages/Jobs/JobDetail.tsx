@@ -12,6 +12,7 @@ import {
   Bookmark
 } from 'lucide-react';
 import AnimatedTransition from '@/components/AnimatedTransition';
+import JobDescription from '@/components/job/JobDescription';
 
 const JobDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -259,10 +260,8 @@ const JobDetail = () => {
               
               {/* Job description */}
               <div className="bg-white rounded-xl border shadow-sm p-6 mb-6">
-                <h2 className="text-xl font-medium mb-4">Job Description</h2>
-                <p className="whitespace-pre-line break-words text-foreground/90 leading-relaxed">
-                  {job.description || 'No description was provided for this job.'}
-                </p>
+                <h2 className="sr-only">Job Description</h2>
+                <JobDescription description={job.description} />
               </div>
               
               {/* Job requirements */}

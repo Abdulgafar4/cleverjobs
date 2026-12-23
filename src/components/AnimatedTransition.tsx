@@ -8,22 +8,25 @@ interface AnimatedTransitionProps {
 }
 
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
+const SLIDE_DISTANCE = 48;
 
 const AnimatedTransition: React.FC<AnimatedTransitionProps> = ({ children, className = '' }) => {
   const reduceMotion = useReducedMotion();
   const navigationType = useNavigationType();
   const { key } = useLocation();
-  // Back/forward slides in from the side, forward navigation rises; decided once, on mount.
-  const [isReturning] = useState(() => navigationType === 'POP' && key !== 'default');
-  const offset = isReturning ? { x: -12, y: 0 } : { x: 0, y: 6 };
+  // New pages slide in from the right, going back slides in from the left; decided once, on mount.
+  const [offset] = useState(() => {
+    if (key === 'default') return 0; // first page of the visit only fades
+    return navigationType === 'POP' ? -SLIDE_DISTANCE : SLIDE_DISTANCE;
+  });
 
   return (
     <motion.div
-      initial={reduceMotion ? false : { opacity: 0, ...offset }}
-      animate={{ opacity: 1, x: 0, y: 0 }}
+      initial={reduceMotion ? false : { opacity: 0, x: offset }}
+      animate={{ opacity: 1, x: 0 }}
       transition={{
-        opacity: { duration: 0.2, ease: 'easeOut' },
-        default: { duration: 0.4, ease: EASE_OUT_EXPO },
+        opacity: { duration: 0.25, ease: 'easeOut' },
+        x: { duration: 0.45, ease: EASE_OUT_EXPO },
       }}
       className={className}
     >

@@ -206,3 +206,8 @@
     transform: translateX(-50%);
   }
 }
+
+/* Keeps the page slide transition from flashing a horizontal scrollbar. */
+#root {
+  overflow-x: clip;
+}

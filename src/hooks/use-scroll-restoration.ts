@@ -20,7 +20,8 @@ export function useScrollRestoration(ready: boolean): void {
   useLayoutEffect(() => {
     if (!ready || restored.current) return;
     restored.current = true;
-    if (navigationType === 'POP') window.scrollTo(0, positions.get(key) ?? 0);
+    // A newly opened page starts at the top instead of inheriting the previous page's scroll.
+    window.scrollTo(0, navigationType === 'POP' ? positions.get(key) ?? 0 : 0);
   }, [ready, key, navigationType]);
 
   // Layout effect so the listener is gone before the next page can clamp the scroll position.

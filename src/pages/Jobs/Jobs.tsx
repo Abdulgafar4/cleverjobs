@@ -9,7 +9,8 @@ import JobCard from '@/components/JobCard';
 import JobCardSkeleton from '@/components/JobCardSkeleton';
 import FilterPanel from '@/components/FilterPanel';
 import { Button } from '@/components/ui/button';
-import { Filter, Briefcase } from 'lucide-react';
+import { Filter, Briefcase, X } from 'lucide-react';
+import { filterByCategory, toJobCategory } from '@/lib/jobCategories';
 import AnimatedTransition from '@/components/AnimatedTransition';
 
 type Filters = { location: string[]; type: string[] };
@@ -24,21 +25,25 @@ const Jobs = () => {
     location: params.getAll('location').filter(isChosen),
     type: params.getAll('type').filter(isChosen),
   };
+  const category = toJobCategory(params.get('category'));
   const [showFilters, setShowFilters] = useState(false);
   const [resetCount, setResetCount] = useState(0);
 
-  const { data: jobs = [], isPending, isError, refetch } = useQuery({
+  const { data: allJobs = [], isPending, isError, refetch } = useQuery({
     queryKey: ['jobs', query, filters.location[0] ?? '', filters.type],
     queryFn: () => jobService.getJobs({ query, location: filters.location[0], type: filters.type }),
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
   });
 
+  const jobs = filterByCategory(allJobs, category);
+
   useScrollRestoration(!isPending);
 
   const updateParams = (next: { query: string } & Filters) => {
     const updated = new URLSearchParams();
     if (next.query) updated.set('q', next.query);
+    if (category) updated.set('category', category);
     next.location.forEach(value => updated.append('location', value));
     next.type.forEach(value => updated.append('type', value));
     setParams(updated, { replace: true });
@@ -101,6 +106,21 @@ const Jobs = () => {
                 <p className="text-muted-foreground">
                   {isPending ? 'Loading jobs…' : `${jobs.length} job${jobs.length !== 1 ? 's' : ''} found`}
                 </p>
+                {category && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="gap-1.5 rounded-full capitalize"
+                    aria-label={`Remove ${category} category filter`}
+                    onClick={() => {
+                      const updated = new URLSearchParams(params);
+                      updated.delete('category');
+                      setParams(updated, { replace: true });
+                    }}
+                  >
+                    {category} <X className="h-3 w-3" />
+                  </Button>
+                )}
               </div>
 
               {isPending ? (

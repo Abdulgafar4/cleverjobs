@@ -1,14 +1,14 @@
 
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { jobs, companies } from '@/lib/data';
+import { jobService } from '@/services/jobService';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { 
   MapPin, Briefcase, Clock, DollarSign, 
-  Building, ArrowLeft, Share2, Globe,
+  ArrowLeft, Share2, ExternalLink,
   Bookmark
 } from 'lucide-react';
 import AnimatedTransition from '@/components/AnimatedTransition';
@@ -17,28 +17,27 @@ const JobDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [job, setJob] = useState(jobs.find(j => j.id === id));
-  const [company, setCompany] = useState(companies.find(c => c.id === job?.companyId));
-  const [isLoading, setIsLoading] = useState(true);
-  
-  useEffect(() => {
-    // Simulate loading for better UX
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-      if (!job) {
-        navigate('/jobs', { replace: true });
-      }
-    }, 200);
-    
-    return () => clearTimeout(timer);
-  }, [job, navigate]);
+  const { data: job, isLoading, isError } = useQuery({
+    queryKey: ['job', id],
+    queryFn: () => jobService.getJobById(id!),
+    enabled: !!id,
+  });
+
+  // Imported listings have no employer on our side, so applications go to the source site.
+  const externalUrl =
+    job && !job.employerId && /^https?:\/\//i.test(job.applicationUrl ?? '') ? job.applicationUrl : undefined;
 
   const handleApply = async () => {
+    if (externalUrl) {
+      window.open(externalUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
     try {
       // Check if user is authenticated
       const { data: { session } } = await supabase.auth.getSession();
       
-      if (!session?.session) {
+      if (!session) {
         // User is not logged in, redirect to login page
         toast({
           title: "Sign in required",
@@ -127,8 +126,21 @@ const JobDetail = () => {
     );
   }
 
-  if (!job || !company) {
-    return null;
+  if (!job) {
+    return (
+      <AnimatedTransition>
+        <main className="min-h-screen pt-24 pb-16">
+          <div className="container mx-auto flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
+            <p className="text-muted-foreground">
+              {isError ? "We couldn't load this job. Please try again." : 'This job is no longer available.'}
+            </p>
+            <Button asChild>
+              <Link to="/jobs">Back to jobs</Link>
+            </Button>
+          </div>
+        </main>
+      </AnimatedTransition>
+    );
   }
   
   return (
@@ -169,12 +181,7 @@ const JobDetail = () => {
                   <div className="flex-1">
                     <h1 className="text-2xl sm:text-3xl font-medium">{job.title}</h1>
                     <div className="flex items-center gap-2 mt-1">
-                      <Link 
-                        to={`/companies/${company.id}`}
-                        className="text-primary hover:underline font-medium"
-                      >
-                        {job.company}
-                      </Link>
+                      <span className="text-primary font-medium">{job.company}</span>
                       {job.featured && (
                         <Badge variant="default">Featured</Badge>
                       )}
@@ -242,6 +249,7 @@ const JobDetail = () => {
                 <div className="mt-6 flex flex-col sm:flex-row sm:items-center gap-3">
                   <Button size="lg" className="px-8" onClick={handleApply}>
                     Apply Now
+                    {externalUrl && <ExternalLink className="ml-2 h-4 w-4" />}
                   </Button>
                   <Button variant="outline" size="lg">
                     Save Job
@@ -252,85 +260,43 @@ const JobDetail = () => {
               {/* Job description */}
               <div className="bg-white rounded-xl border shadow-sm p-6 mb-6">
                 <h2 className="text-xl font-medium mb-4">Job Description</h2>
-                <div className="prose max-w-none">
-                  <p className="mb-4 text-foreground/90 leading-relaxed">
-                    {job.description}
-                  </p>
-                </div>
+                <p className="whitespace-pre-line break-words text-foreground/90 leading-relaxed">
+                  {job.description || 'No description was provided for this job.'}
+                </p>
               </div>
               
               {/* Job requirements */}
-              <div className="bg-white rounded-xl border shadow-sm p-6">
-                <h2 className="text-xl font-medium mb-4">Requirements</h2>
-                <ul className="space-y-2">
-                  {job.requirements.map((requirement, index) => (
-                    <li key={index} className="flex items-start gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary mt-2.5"></div>
-                      <span className="flex-1">{requirement}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {job.requirements.length > 0 && (
+                <div className="bg-white rounded-xl border shadow-sm p-6">
+                  <h2 className="text-xl font-medium mb-4">Requirements</h2>
+                  <ul className="space-y-2">
+                    {job.requirements.map((requirement, index) => (
+                      <li key={index} className="flex items-start gap-2">
+                        <div className="w-1.5 h-1.5 rounded-full bg-primary mt-2.5"></div>
+                        <span className="flex-1">{requirement}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
             
             <div className="md:w-1/3">
               {/* Company information */}
               <div className="bg-white rounded-xl border shadow-sm p-6 mb-6 sticky top-24">
                 <h2 className="text-xl font-medium mb-4">Company Information</h2>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-14 h-14 rounded-md overflow-hidden border bg-white flex items-center justify-center">
-                    {company.logo ? (
-                      <img 
-                        src={company.logo} 
-                        alt={`${company.name} logo`}
-                        className="w-12 h-12 object-contain"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = 'https://via.placeholder.com/48?text=' + company.name.charAt(0);
-                        }}
-                      />
-                    ) : (
-                      <div className="w-12 h-12 bg-primary/10 flex items-center justify-center text-primary font-semibold">
-                        {company.name.charAt(0)}
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <h3 className="font-medium">{company.name}</h3>
-                    <p className="text-sm text-muted-foreground">{company.industry}</p>
-                  </div>
+                <h3 className="font-medium">{job.company}</h3>
+                <div className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+                  <MapPin className="w-4 h-4" />
+                  <span>{job.location}</span>
                 </div>
-                
-                <div className="space-y-3 mb-5">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Building className="w-4 h-4 text-muted-foreground" />
-                    <span>Founded in {company.founded}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <MapPin className="w-4 h-4 text-muted-foreground" />
-                    <span>{company.location}</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <Globe className="w-4 h-4 text-muted-foreground" />
-                    <a 
-                      href={company.website} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-primary hover:underline"
-                    >
-                      {new URL(company.website).hostname.replace('www.', '')}
+                {externalUrl && (
+                  <Button asChild variant="outline" className="mt-5 w-full">
+                    <a href={externalUrl} target="_blank" rel="noopener noreferrer">
+                      View original listing <ExternalLink className="ml-2 h-4 w-4" />
                     </a>
-                  </div>
-                </div>
-                
-                <p className="text-sm text-foreground/90 mb-5">
-                  {company.description}
-                </p>
-                
-                <Link to={`/companies/${company.id}`}>
-                  <Button variant="outline" className="w-full">
-                    View Company Profile
                   </Button>
-                </Link>
+                )}
               </div>
             </div>
           </div>

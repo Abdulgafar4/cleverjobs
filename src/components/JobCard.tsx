@@ -9,7 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { trackJobShare } from '@/lib/analytics';
 
 interface JobCardProps {
-  job: Job;
+  job: Omit<Job, 'type'> & { type: string };
   variant?: 'default' | 'featured';
   className?: string;
 }
@@ -78,6 +78,7 @@ const JobCard = ({ job, variant = 'default', className = '' }: JobCardProps) => 
     >
       <Link 
         to={`/jobs/${job.id}`}
+        state={{ canGoBack: true }}
         className="block"
       >
       <div className={cn(

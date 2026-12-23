@@ -1,7 +1,8 @@
 
-import { useQuery } from '@tanstack/react-query';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { jobService } from '@/services/jobService';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { jobService, type Job } from '@/services/jobService';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/integrations/supabase/client';
@@ -18,10 +19,23 @@ const JobDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const canGoBack = useLocation().state?.canGoBack === true;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [id]);
   const { data: job, isLoading, isError } = useQuery({
     queryKey: ['job', id],
     queryFn: () => jobService.getJobById(id!),
     enabled: !!id,
+    staleTime: 5 * 60_000,
+    // Show the copy already loaded by the list while the fresh one arrives.
+    placeholderData: () =>
+      queryClient
+        .getQueriesData<Job[]>({ queryKey: ['jobs'] })
+        .flatMap(([, list]) => list ?? [])
+        .find(item => item.id === id),
   });
 
   // Imported listings have no employer on our side, so applications go to the source site.
@@ -153,6 +167,11 @@ const JobDetail = () => {
               {/* Back button */}
               <Link 
                 to="/jobs"
+                onClick={(e) => {
+                  if (!canGoBack) return;
+                  e.preventDefault();
+                  navigate(-1);
+                }}
                 className="inline-flex items-center text-muted-foreground hover:text-foreground mb-6"
               >
                 <ArrowLeft className="w-4 h-4 mr-1" />

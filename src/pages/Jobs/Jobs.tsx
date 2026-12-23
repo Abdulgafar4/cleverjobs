@@ -1,145 +1,65 @@
 
-import { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useScrollRestoration } from '@/hooks/use-scroll-restoration';
 import { jobService } from '@/services/jobService';
 import SearchBar from '@/components/SearchBar';
 import JobCard from '@/components/JobCard';
 import JobCardSkeleton from '@/components/JobCardSkeleton';
 import FilterPanel from '@/components/FilterPanel';
 import { Button } from '@/components/ui/button';
-import { Job } from '@/lib/data';
 import { Filter, Briefcase } from 'lucide-react';
 import AnimatedTransition from '@/components/AnimatedTransition';
 
+type Filters = { location: string[]; type: string[] };
+
+const isChosen = (value: string) => !!value && value !== 'any';
+
 const Jobs = () => {
-  const location = useLocation();
-  const [searchParams, setSearchParams] = useState({
-    query: '',
-    location: '',
-    type: '',
-    category: ''
-  });
-
-  const [filters, setFilters] = useState({
-    location: [] as string[],
-    type: [] as string[]
-  });
-
-  const [filteredJobs, setFilteredJobs] = useState<Job[]>([]);
+  // The URL holds search and filters, so they survive going to a job and back.
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q') ?? '';
+  const filters: Filters = {
+    location: params.getAll('location').filter(isChosen),
+    type: params.getAll('type').filter(isChosen),
+  };
   const [showFilters, setShowFilters] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [resetCount, setResetCount] = useState(0);
 
-  // Category to keyword mapping
-  const categoryKeywords: Record<string, string[]> = {
-    technology: ['developer', 'engineer', 'software', 'programming', 'tech', 'ios', 'android', 'full stack', 'backend', 'frontend', 'react', 'python', 'javascript', 'java', 'node'],
-    design: ['designer', 'design', 'ui', 'ux', 'graphic', 'visual', 'creative', 'figma', 'sketch', 'photoshop'],
-    marketing: ['marketing', 'marketer', 'seo', 'social media', 'content', 'brand', 'advertising', 'campaign', 'growth'],
-    finance: ['finance', 'financial', 'accountant', 'accounting', 'analyst', 'banking', 'investment', 'trading'],
-    education: ['teacher', 'educator', 'education', 'teaching', 'professor', 'instructor', 'curriculum'],
-    healthcare: ['healthcare', 'health', 'medical', 'nurse', 'doctor', 'physician', 'therapist', 'clinical'],
-    business: ['business', 'manager', 'management', 'consultant', 'strategy', 'operations', 'executive'],
-    engineering: ['engineer', 'engineering', 'mechanical', 'electrical', 'civil', 'structural', 'systems']
+  const { data: jobs = [], isPending, isError, refetch } = useQuery({
+    queryKey: ['jobs', query, filters.location[0] ?? '', filters.type],
+    queryFn: () => jobService.getJobs({ query, location: filters.location[0], type: filters.type }),
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+
+  useScrollRestoration(!isPending);
+
+  const updateParams = (next: { query: string } & Filters) => {
+    const updated = new URLSearchParams();
+    if (next.query) updated.set('q', next.query);
+    next.location.forEach(value => updated.append('location', value));
+    next.type.forEach(value => updated.append('type', value));
+    setParams(updated, { replace: true });
   };
 
-  // Parse query parameters when component mounts or location changes
-  useEffect(() => {
-    setIsLoading(true);
-    const params = new URLSearchParams(location.search);
-    const query = params.get('q') || '';
-    const locParam = params.get('location') || '';
-    const typeParam = params.get('type') || '';
-    const categoryParam = params.get('category') || '';
-
-    setSearchParams({
-      query,
-      location: locParam,
-      type: typeParam,
-      category: categoryParam
-    });
-
-    // Set initial filters based on URL params
-    if (locParam && locParam !== 'any') {
-      setFilters(prev => ({
-        ...prev,
-        location: [locParam]
-      }));
-    }
-
-    if (typeParam && typeParam !== 'any') {
-      setFilters(prev => ({
-        ...prev,
-        type: [typeParam]
-      }));
-    }
-
-    // Simulate loading delay for better UX
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 300);
-  }, [location]);
-
-  // Apply search and filters
-  useEffect(() => {
-    const fetchJobs = async () => {
-      setIsLoading(true);
-      try {
-        // Construct filters object
-        const activeFilters: any = {
-          query: searchParams.query,
-          location: filters.location.length > 0 ? filters.location[0] : undefined, // Assuming single location for now based on service
-          type: filters.type
-        };
-
-        // If 'any' is passed, remove it
-        if (activeFilters.location === 'any') delete activeFilters.location;
-        if (activeFilters.type === 'any') delete activeFilters.type;
-
-        const results = await jobService.getJobs(activeFilters);
-        setFilteredJobs(results);
-      } catch (error) {
-        console.error("Failed to fetch jobs:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    // Debounce search
-    const timeoutId = setTimeout(() => {
-      fetchJobs();
-    }, 300);
-
-    return () => clearTimeout(timeoutId);
-  }, [searchParams, filters]);
+  const setFilters = (action: Filters | ((previous: Filters) => Filters)) => {
+    updateParams({ query, ...(typeof action === 'function' ? action(filters) : action) });
+  };
 
   const handleSearch = (values: { query: string; location: string; type: string }) => {
-    setSearchParams(prev => ({ ...prev, ...values }));
+    const pick = (value: string, current: string[]) => (value ? [value].filter(isChosen) : current);
+    updateParams({
+      query: values.query,
+      location: pick(values.location, filters.location),
+      type: pick(values.type, filters.type),
+    });
+  };
 
-    // Update filters based on search form
-    if (values.location && values.location !== 'any') {
-      setFilters(prev => ({
-        ...prev,
-        location: [values.location]
-      }));
-    } else if (values.location === 'any') {
-      // Clear location filter when "Any location" is selected
-      setFilters(prev => ({
-        ...prev,
-        location: []
-      }));
-    }
-
-    if (values.type && values.type !== 'any') {
-      setFilters(prev => ({
-        ...prev,
-        type: [values.type]
-      }));
-    } else if (values.type === 'any') {
-      // Clear type filter when "Any type" is selected
-      setFilters(prev => ({
-        ...prev,
-        type: []
-      }));
-    }
+  const clearAll = () => {
+    setParams({}, { replace: true });
+    setResetCount(count => count + 1);
   };
 
   return (
@@ -163,7 +83,8 @@ const Jobs = () => {
             </div>
             <SearchBar
               variant="inline"
-              initialValues={searchParams}
+              key={resetCount}
+              initialValues={{ query, location: filters.location[0], type: filters.type[0] }}
               onSearch={handleSearch}
             />
           </div>
@@ -178,19 +99,24 @@ const Jobs = () => {
             <div className="md:w-3/4 lg:w-4/5">
               <div className="mb-4 flex justify-between items-center">
                 <p className="text-muted-foreground">
-                  {filteredJobs.length} job{filteredJobs.length !== 1 ? 's' : ''} found
+                  {isPending ? 'Loading jobs…' : `${jobs.length} job${jobs.length !== 1 ? 's' : ''} found`}
                 </p>
               </div>
 
-              {isLoading ? (
+              {isPending ? (
                 <div className="grid gap-4">
                   {[...Array(6)].map((_, index) => (
                     <JobCardSkeleton key={index} />
                   ))}
                 </div>
-              ) : filteredJobs.length > 0 ? (
+              ) : isError ? (
+                <div className="text-center py-12">
+                  <p className="text-muted-foreground mb-6">We couldn't load jobs. Please try again.</p>
+                  <Button variant="outline" onClick={() => refetch()}>Retry</Button>
+                </div>
+              ) : jobs.length > 0 ? (
                 <div className="grid gap-4">
-                  {filteredJobs.map((job) => (
+                  {jobs.map((job) => (
                     <JobCard key={job.id} job={job} />
                   ))}
                 </div>
@@ -202,10 +128,7 @@ const Jobs = () => {
                   </p>
                   <Button
                     variant="outline"
-                    onClick={() => {
-                      setSearchParams({ query: '', location: '', type: '', category: '' });
-                      setFilters({ location: [], type: [] });
-                    }}
+                    onClick={clearAll}
                   >
                     Clear all filters
                   </Button>

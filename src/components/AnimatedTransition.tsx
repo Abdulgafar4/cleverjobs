@@ -7,8 +7,9 @@ interface AnimatedTransitionProps {
   className?: string;
 }
 
-const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
-const SLIDE_DISTANCE = 48;
+const EASE_OUT_CUBIC = [0.33, 1, 0.68, 1] as const;
+const SLIDE_DISTANCE = 120;
+const SLIDE_SECONDS = 0.8;
 
 const AnimatedTransition: React.FC<AnimatedTransitionProps> = ({ children, className = '' }) => {
   const reduceMotion = useReducedMotion();
@@ -25,8 +26,8 @@ const AnimatedTransition: React.FC<AnimatedTransitionProps> = ({ children, class
       initial={reduceMotion ? false : { opacity: 0, x: offset }}
       animate={{ opacity: 1, x: 0 }}
       transition={{
-        opacity: { duration: 0.25, ease: 'easeOut' },
-        x: { duration: 0.45, ease: EASE_OUT_EXPO },
+        opacity: { duration: SLIDE_SECONDS * 0.75, ease: 'easeOut' },
+        x: { duration: SLIDE_SECONDS, ease: EASE_OUT_CUBIC },
       }}
       className={className}
     >

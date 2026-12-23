@@ -13,16 +13,17 @@ const AnimatedTransition: React.FC<AnimatedTransitionProps> = ({ children, class
   const reduceMotion = useReducedMotion();
   const navigationType = useNavigationType();
   const { key } = useLocation();
-  // Going back or forward should feel instant; decided once, when the page mounts.
-  const [skip] = useState(() => !!reduceMotion || (navigationType === 'POP' && key !== 'default'));
+  // Back/forward slides in from the side, forward navigation rises; decided once, on mount.
+  const [isReturning] = useState(() => navigationType === 'POP' && key !== 'default');
+  const offset = isReturning ? { x: -12, y: 0 } : { x: 0, y: 6 };
 
   return (
     <motion.div
-      initial={skip ? false : { opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={reduceMotion ? false : { opacity: 0, ...offset }}
+      animate={{ opacity: 1, x: 0, y: 0 }}
       transition={{
         opacity: { duration: 0.2, ease: 'easeOut' },
-        y: { duration: 0.4, ease: EASE_OUT_EXPO },
+        default: { duration: 0.4, ease: EASE_OUT_EXPO },
       }}
       className={className}
     >
